@@ -1,69 +1,170 @@
-import Image from "next/image";
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
+import DivineIntroduction from "@/components/DivineIntroduction";
+import GrandparentsSection from "@/components/GrandparentsSection";
+import { useFullscreenExperience } from "@/components/FullscreenExperienceProvider";
 
 export default function Home() {
+  const [isVideoFinished, setIsVideoFinished] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const { isPaused, currentStage, setStage } = useFullscreenExperience();
+
+  const shouldLockScroll = isPaused || !isVideoFinished;
+
+  // Strict scroll lock when outside fullscreen or before video finishes
+  useEffect(() => {
+    if (shouldLockScroll) {
+      document.body.classList.add("scroll-locked");
+      document.documentElement.classList.add("scroll-locked");
+    } else {
+      document.body.classList.remove("scroll-locked");
+      document.documentElement.classList.remove("scroll-locked");
+    }
+
+    const preventScroll = (e: Event) => {
+      if (shouldLockScroll) {
+        e.preventDefault();
+      }
+    };
+
+    const preventScrollKeys = (e: KeyboardEvent) => {
+      if (!shouldLockScroll) return;
+      const scrollKeys = [
+        "ArrowUp",
+        "ArrowDown",
+        "PageUp",
+        "PageDown",
+        "Home",
+        "End",
+        " ",
+      ];
+      if (scrollKeys.includes(e.key)) {
+        e.preventDefault();
+      }
+    };
+
+    if (shouldLockScroll) {
+      window.addEventListener("wheel", preventScroll, { passive: false });
+      window.addEventListener("touchmove", preventScroll, { passive: false });
+      window.addEventListener("keydown", preventScrollKeys);
+    }
+
+    return () => {
+      document.body.classList.remove("scroll-locked");
+      document.documentElement.classList.remove("scroll-locked");
+      window.removeEventListener("wheel", preventScroll);
+      window.removeEventListener("touchmove", preventScroll);
+      window.removeEventListener("keydown", preventScrollKeys);
+    };
+  }, [shouldLockScroll]);
+
+  // Track whether the user is viewing Section 2 (Grandparents' Love)
+  useEffect(() => {
+    if (!isVideoFinished || isPaused) return;
+
+    const handleScroll = () => {
+      const inSecondSection = window.scrollY > window.innerHeight * 0.35;
+      if (inSecondSection && currentStage !== "showing-grandparents") {
+        setStage("showing-grandparents");
+      } else if (!inSecondSection && currentStage === "showing-grandparents") {
+        setStage("video-completed");
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [isVideoFinished, isPaused, currentStage, setStage]);
+
+  // Pure opacity crossfade (no scaling of full-screen sections so no boxed boundaries appear)
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start start", "end end"],
+  });
+
+  const section1Opacity = useTransform(scrollYProgress, [0, 0.45], [1, 0]);
+  const section2Opacity = useTransform(scrollYProgress, [0.35, 0.8], [0, 1]);
+
+  const handleVideoFinished = () => {
+    setIsVideoFinished(true);
+  };
+
+  const handleScrollDown = () => {
+    if (isPaused) return;
+    if (typeof window !== "undefined") {
+      window.scrollTo({
+        top: window.innerHeight,
+        behavior: "smooth",
+      });
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <>
+      <main
+        ref={containerRef}
+        className={`page-main ${
+          !isVideoFinished ? "page-main-locked" : "page-main-unlocked"
+        } ${
+          isPaused ? "invitation-backdrop-blurred" : "invitation-backdrop-clear"
+        }`}
+        aria-hidden={isPaused}
+      >
+        {/* SECTION 1: Divine Conversation & Baby Video Reveal */}
+        <motion.section
+          style={{
+            opacity: isVideoFinished ? section1Opacity : 1,
+          }}
+          className={`section-one-wrapper ${
+            isVideoFinished ? "section-one-sticky" : "section-one-relative"
+          }`}
+        >
+          <DivineIntroduction onVideoFinished={handleVideoFinished} />
+
+          {/* Scroll invitation button after video ends */}
+          {isVideoFinished && !isPaused && (
+            <motion.div
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.8, duration: 1 }}
+              className="scroll-cta"
+              onClick={handleScrollDown}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+              <span className="scroll-cta-label">
+                Scroll for Grandparents&apos; Love
+              </span>
+              <div className="scroll-cta-circle">
+                <motion.span
+                  animate={{ y: [0, 4, 0] }}
+                  transition={{
+                    duration: 1.5,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                >
+                  ↓
+                </motion.span>
+              </div>
+            </motion.div>
+          )}
+        </motion.section>
+
+        {/* SECTION 2: Grandparents' Love */}
+        {isVideoFinished && (
+          <motion.section
+            style={{
+              opacity: section2Opacity,
+            }}
+            className="section-two-wrapper"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+            <GrandparentsSection />
+          </motion.section>
+        )}
       </main>
-    </div>
+    </>
   );
 }
