@@ -193,18 +193,31 @@ export default function BirthdayPage() {
     offset: ["start start", "end end"],
   });
 
-  const section1Opacity = useTransform(scrollYProgress, [0, 0.22], [1, 0]);
+  const section1Opacity = useTransform(scrollYProgress, [0, 0.14, 0.26], [1, 1, 0]);
   const section2Opacity = useTransform(
     scrollYProgress,
-    [0.12, 0.3, 0.42, 0.6],
+    [0.18, 0.3, 0.44, 0.56],
     [0, 1, 1, 0]
   );
   const section3Opacity = useTransform(
     scrollYProgress,
-    [0.46, 0.64, 0.74, 0.92],
+    [0.48, 0.6, 0.74, 0.86],
     [0, 1, 1, 0]
   );
-  const section4Opacity = useTransform(scrollYProgress, [0.78, 0.96], [0, 1]);
+  const section4Opacity = useTransform(scrollYProgress, [0.78, 0.9, 1], [0, 1, 1]);
+
+  const section1Pointer = useTransform(scrollYProgress, (v) =>
+    v < 0.22 ? "auto" : "none"
+  );
+  const section2Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.22 && v < 0.52 ? "auto" : "none"
+  );
+  const section3Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.52 && v < 0.82 ? "auto" : "none"
+  );
+  const section4Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.82 ? "auto" : "none"
+  );
 
   return (
     <>
@@ -217,15 +230,18 @@ export default function BirthdayPage() {
         }`}
         aria-hidden={isPaused}
       >
-      {/* PAGE 1: Birthday Landing Video */}
-      <motion.section
-        style={{
-          opacity: isVideoFinished ? section1Opacity : 1,
-        }}
-        className={`birthday-video-section ${
-          isVideoFinished ? "section-one-sticky" : "section-one-relative"
-        }`}
-      >
+        <div className={isVideoFinished ? "birthday-sticky-stage" : ""}>
+          {/* PAGE 1: Birthday Landing Video */}
+          <motion.section
+            style={{
+              opacity: isVideoFinished ? section1Opacity : 1,
+              pointerEvents: isVideoFinished ? section1Pointer : "auto",
+              zIndex: 10,
+            }}
+            className={`birthday-video-section ${
+              isVideoFinished ? "birthday-stage-layer" : "section-one-relative"
+            }`}
+          >
         <video
           ref={videoRef}
           src="/birthday-landing-video.mp4"
@@ -302,8 +318,10 @@ export default function BirthdayPage() {
           ref={celebrationRef}
           style={{
             opacity: section2Opacity,
+            pointerEvents: section2Pointer,
+            zIndex: 20,
           }}
-          className="birthday-celebration-section birthday-section-sticky-2"
+          className="birthday-celebration-section birthday-stage-layer"
         >
           <FloatingParticles count={28} isPaused={isPaused} />
           <BirthdayFireworks isPaused={isPaused} active={isVideoFinished} />
@@ -371,8 +389,12 @@ export default function BirthdayPage() {
       {/* PAGE 3: Birthday Event & Venue Details */}
       {isVideoFinished && (
         <motion.div
-          style={{ opacity: section3Opacity }}
-          className="birthday-section-sticky-3"
+          style={{
+            opacity: section3Opacity,
+            pointerEvents: section3Pointer,
+            zIndex: 30,
+          }}
+          className="birthday-stage-layer"
         >
           <VenueDetailsSection />
         </motion.div>
@@ -381,12 +403,17 @@ export default function BirthdayPage() {
       {/* PAGE 4: Sister and Brother Photo Section */}
       {isVideoFinished && (
         <motion.div
-          style={{ opacity: section4Opacity }}
-          className="birthday-section-final-4"
+          style={{
+            opacity: section4Opacity,
+            pointerEvents: section4Pointer,
+            zIndex: 40,
+          }}
+          className="birthday-stage-layer"
         >
           <SisterBrotherSection />
         </motion.div>
       )}
+        </div>
       </main>
 
       {/* Fixed Top Countdown Timer (outside filtered main so position:fixed sticks to viewport) */}
