@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import DivineIntroduction from "@/components/DivineIntroduction";
-import GrandparentsSection from "@/components/GrandparentsSection";
+import ParentsSection from "@/components/ParentsSection";
 import { useFullscreenExperience } from "@/components/FullscreenExperienceProvider";
 
 export default function Home() {
@@ -135,7 +135,7 @@ export default function Home() {
               onClick={handleScrollDown}
             >
               <span className="scroll-cta-label">
-                Scroll for Grandparents&apos; Love
+                Scroll for Parents&apos; Love
               </span>
               <div className="scroll-cta-circle">
                 <motion.span
@@ -153,7 +153,7 @@ export default function Home() {
           )}
         </motion.section>
 
-        {/* SECTION 2: Grandparents' Love */}
+        {/* SECTION 2: Parents' Love */}
         {isVideoFinished && (
           <motion.section
             style={{
@@ -161,7 +161,7 @@ export default function Home() {
             }}
             className="section-two-wrapper"
           >
-            <GrandparentsSection />
+            <ParentsSection />
           </motion.section>
         )}
       </main>

@@ -17,6 +17,16 @@ export default function FullscreenEntryOverlay() {
 
   const handleInteraction = () => {
     if (!isFullscreenSupported || isEntering) return;
+    // Unlock Web Speech API inside the direct user tap gesture
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        const unlockUtterance = new SpeechSynthesisUtterance("");
+        unlockUtterance.volume = 0;
+        window.speechSynthesis.speak(unlockUtterance);
+      } catch {
+        // Ignore if browser restricts empty utterance
+      }
+    }
     void enterFullscreen();
   };
 

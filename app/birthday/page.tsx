@@ -4,17 +4,22 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion, useScroll, useTransform } from "framer-motion";
 import FloatingParticles from "@/components/FloatingParticles";
 import BirthdayFireworks from "@/components/BirthdayFireworks";
+import BirthdayCountdown from "@/components/BirthdayCountdown";
+import VenueDetailsSection from "@/components/VenueDetailsSection";
+import SisterBrotherSection from "@/components/SisterBrotherSection";
+import FloatingHomeButton from "@/components/FloatingHomeButton";
 import { useFullscreenExperience } from "@/components/FullscreenExperienceProvider";
 
 export default function BirthdayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const bgmRef = useRef<HTMLAudioElement | null>(null);
   const celebrationRef = useRef<HTMLElement>(null);
 
   const [hasVideoStarted, setHasVideoStarted] = useState(false);
   const [isVideoFinished, setIsVideoFinished] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-  const [isMutedFallback, setIsMutedFallback] = useState(false);
+  const [isBgmMuted, setIsBgmMuted] = useState(false);
 
   const { isPaused } = useFullscreenExperience();
 
@@ -88,34 +93,68 @@ export default function BirthdayPage() {
         .then(() => {
           setHasVideoStarted(true);
           setAutoplayBlocked(false);
-          setIsMutedFallback(false);
         })
         .catch(() => {
-          // Browser blocked unmuted autoplay: fall back to muted playback and offer tap-for-sound
-          video.muted = true;
-          video
-            .play()
-            .then(() => {
-              setHasVideoStarted(true);
-              setAutoplayBlocked(false);
-              setIsMutedFallback(true);
-            })
-            .catch(() => {
-              setAutoplayBlocked(true);
-            });
+          setAutoplayBlocked(true);
         });
     }
   }, [isPaused, isVideoFinished]);
 
-  // Clean up video on unmount
+  // Clean up video and background music on unmount
   useEffect(() => {
     const video = videoRef.current;
     return () => {
       if (video) {
         video.pause();
       }
+      if (bgmRef.current) {
+        bgmRef.current.pause();
+        bgmRef.current.currentTime = 0;
+        bgmRef.current = null;
+      }
     };
   }, []);
+
+  // Play /bgm.mp3 in background once landing video finishes and scroll is enabled
+  useEffect(() => {
+    if (!isVideoFinished) return;
+
+    if (!bgmRef.current) {
+      const audio = new Audio("/bgm.mp3");
+      audio.loop = true;
+      audio.volume = 0.65;
+      audio.muted = isBgmMuted;
+      bgmRef.current = audio;
+    }
+
+    const audio = bgmRef.current;
+    audio.muted = isBgmMuted;
+
+    if (isPaused) {
+      if (!audio.paused) {
+        audio.pause();
+      }
+      return;
+    }
+
+    audio.play().catch(() => {
+      // Browser may block unmuted playback if no recent gesture; user can unmute via menu
+    });
+  }, [isVideoFinished, isPaused, isBgmMuted]);
+
+  const handleToggleBgmMute = useCallback(() => {
+    setIsBgmMuted((prev) => {
+      const next = !prev;
+      const audio = bgmRef.current;
+      if (audio) {
+        audio.muted = next;
+        if (!next && audio.paused && !isPaused) {
+          audio.play().catch(() => {});
+        }
+      }
+      return next;
+    });
+  }, [isPaused]);
 
   const handleManualPlay = () => {
     if (isPaused || isVideoFinished) return;
@@ -127,21 +166,10 @@ export default function BirthdayPage() {
       .then(() => {
         setHasVideoStarted(true);
         setAutoplayBlocked(false);
-        setIsMutedFallback(false);
       })
       .catch(() => {
         setAutoplayBlocked(true);
       });
-  };
-
-  const handleUnmute = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = false;
-    setIsMutedFallback(false);
-    if (video.paused) {
-      video.play().catch(() => {});
-    }
   };
 
   const handleVideoEnded = useCallback(() => {
@@ -158,26 +186,37 @@ export default function BirthdayPage() {
     }
   };
 
-  // Smooth opacity crossfade matching parent route (/):
-  // upper page fades out while lower page fades in on scroll
+  // Smooth opacity crossfade across all 4 sections on scroll:
+  // 1 (Landing Video) -> 2 (Cake & Name) -> 3 (Venue Details) -> 4 (Siblings)
   const { scrollYProgress } = useScroll({
     target: containerRef,
     offset: ["start start", "end end"],
   });
 
-  const section1Opacity = useTransform(scrollYProgress, [0, 0.45], [1, 0]);
-  const section2Opacity = useTransform(scrollYProgress, [0.35, 0.8], [0, 1]);
+  const section1Opacity = useTransform(scrollYProgress, [0, 0.22], [1, 0]);
+  const section2Opacity = useTransform(
+    scrollYProgress,
+    [0.12, 0.3, 0.42, 0.6],
+    [0, 1, 1, 0]
+  );
+  const section3Opacity = useTransform(
+    scrollYProgress,
+    [0.46, 0.64, 0.74, 0.92],
+    [0, 1, 1, 0]
+  );
+  const section4Opacity = useTransform(scrollYProgress, [0.78, 0.96], [0, 1]);
 
   return (
-    <main
-      ref={containerRef}
-      className={`birthday-page-main ${
-        !isVideoFinished ? "birthday-page-locked" : "birthday-page-unlocked"
-      } ${
-        isPaused ? "invitation-backdrop-blurred" : "invitation-backdrop-clear"
-      }`}
-      aria-hidden={isPaused}
-    >
+    <>
+      <main
+        ref={containerRef}
+        className={`birthday-page-main ${
+          !isVideoFinished ? "birthday-page-locked" : "birthday-page-unlocked"
+        } ${
+          isPaused ? "invitation-backdrop-blurred" : "invitation-backdrop-clear"
+        }`}
+        aria-hidden={isPaused}
+      >
       {/* PAGE 1: Birthday Landing Video */}
       <motion.section
         style={{
@@ -204,8 +243,8 @@ export default function BirthdayPage() {
           className="birthday-landing-video"
         />
 
-        {/* Welcome Text Overlay above the video */}
-        {hasVideoStarted && (
+        {/* Welcome Text Overlay only while video is playing */}
+        {hasVideoStarted && !isVideoFinished && (
           <motion.div
             initial={{ opacity: 0, y: -12 }}
             animate={isPaused ? { opacity: 0.4, y: -12 } : { opacity: 1, y: 0 }}
@@ -224,17 +263,6 @@ export default function BirthdayPage() {
             className="birthday-autoplay-fallback"
           >
             ▶ Tap to Play Video
-          </button>
-        )}
-
-        {/* Discreet sound button if browser forced muted autoplay fallback */}
-        {isMutedFallback && hasVideoStarted && !isVideoFinished && !isPaused && (
-          <button
-            type="button"
-            onClick={handleUnmute}
-            className="birthday-sound-fallback"
-          >
-            🔊 Tap for Sound
           </button>
         )}
 
@@ -275,7 +303,7 @@ export default function BirthdayPage() {
           style={{
             opacity: section2Opacity,
           }}
-          className="birthday-celebration-section"
+          className="birthday-celebration-section birthday-section-sticky-2"
         >
           <FloatingParticles count={28} isPaused={isPaused} />
           <BirthdayFireworks isPaused={isPaused} active={isVideoFinished} />
@@ -339,6 +367,37 @@ export default function BirthdayPage() {
           </div>
         </motion.section>
       )}
-    </main>
+
+      {/* PAGE 3: Birthday Event & Venue Details */}
+      {isVideoFinished && (
+        <motion.div
+          style={{ opacity: section3Opacity }}
+          className="birthday-section-sticky-3"
+        >
+          <VenueDetailsSection />
+        </motion.div>
+      )}
+
+      {/* PAGE 4: Sister and Brother Photo Section */}
+      {isVideoFinished && (
+        <motion.div
+          style={{ opacity: section4Opacity }}
+          className="birthday-section-final-4"
+        >
+          <SisterBrotherSection />
+        </motion.div>
+      )}
+      </main>
+
+      {/* Fixed Top Countdown Timer (outside filtered main so position:fixed sticks to viewport) */}
+      <BirthdayCountdown visible={isVideoFinished && !isPaused} />
+
+      {/* Floating Menu Button (Home + BGM Mute/Unmute) */}
+      <FloatingHomeButton
+        visible={isVideoFinished && !isPaused}
+        isMuted={isBgmMuted}
+        onToggleMute={handleToggleBgmMute}
+      />
+    </>
   );
 }
