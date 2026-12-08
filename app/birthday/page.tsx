@@ -293,7 +293,7 @@ export default function BirthdayPage() {
       const totalChars = fullTeaser.length;
       if (teaserCharCount < totalChars) {
         const currentChar = fullTeaser[teaserCharCount];
-        const delay = currentChar === "\n" ? 5 : 0;
+        const delay = currentChar === "\n" ? 180 : 80;
         const t = setTimeout(() => {
           setTeaserCharCount((c) => c + 1);
         }, delay);
@@ -301,7 +301,7 @@ export default function BirthdayPage() {
       }
       const holdTimer = setTimeout(() => {
         setPage2Phase("teaser_clear");
-      }, 700);
+      }, 1500);
       return () => clearTimeout(holdTimer);
     }
 
@@ -316,40 +316,40 @@ export default function BirthdayPage() {
       if (hbCharCount < HB_FULL_TEXT.length) {
         const t = setTimeout(() => {
           setHbCharCount((c) => c + 1);
-        }, 0);
+        }, 100);
         return () => clearTimeout(t);
       }
       const holdTimer = setTimeout(() => {
         setPage2Phase("hb_move_up");
-      }, 30);
+      }, 50);
       return () => clearTimeout(holdTimer);
     }
 
     if (page2Phase === "hb_move_up") {
       const t = setTimeout(() => {
         setPage2Phase("name_reveal");
-      }, 30);
+      }, 50);
       return () => clearTimeout(t);
     }
 
     if (page2Phase === "name_reveal") {
       const t = setTimeout(() => {
         setPage2Phase("name_move_down");
-      }, 30);
+      }, 50);
       return () => clearTimeout(t);
     }
 
     if (page2Phase === "name_move_down") {
       const t = setTimeout(() => {
         setPage2Phase("cake_reveal");
-      }, 30);
+      }, 50);
       return () => clearTimeout(t);
     }
 
     if (page2Phase === "cake_reveal") {
       const t = setTimeout(() => {
         setPage2Phase("crackers_burst");
-      }, 30);
+      }, 50);
       return () => clearTimeout(t);
     }
 
