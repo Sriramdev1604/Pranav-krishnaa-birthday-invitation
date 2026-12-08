@@ -38,7 +38,7 @@ export default function BabyVideoReveal({ onVideoEnded }: BabyVideoRevealProps) 
       return;
     }
 
-    video.muted = true;
+    video.muted = false;
     const playPromise = video.play();
 
     if (playPromise !== undefined) {
@@ -58,7 +58,7 @@ export default function BabyVideoReveal({ onVideoEnded }: BabyVideoRevealProps) 
     if (isPaused || isVideoCompleted) return;
     const video = videoRef.current;
     if (video) {
-      video.muted = true;
+      video.muted = false;
       video
         .play()
         .then(() => {
@@ -103,7 +103,6 @@ export default function BabyVideoReveal({ onVideoEnded }: BabyVideoRevealProps) 
           ref={videoRef}
           src="/baby-video.mp4"
           playsInline
-          muted
           preload="auto"
           loop={false}
           controls={false}

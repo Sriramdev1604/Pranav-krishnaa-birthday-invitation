@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform } from "framer-motion";
+import confetti from "canvas-confetti";
 import FloatingParticles from "@/components/FloatingParticles";
 import BirthdayFireworks from "@/components/BirthdayFireworks";
 import BirthdayCountdown from "@/components/BirthdayCountdown";
@@ -9,6 +10,26 @@ import VenueDetailsSection from "@/components/VenueDetailsSection";
 import SisterBrotherSection from "@/components/SisterBrotherSection";
 import FloatingHomeButton from "@/components/FloatingHomeButton";
 import { useFullscreenExperience } from "@/components/FullscreenExperienceProvider";
+
+type Page2Phase =
+  | "idle"
+  | "teaser_typing"
+  | "teaser_clear"
+  | "hb_typing"
+  | "hb_move_up"
+  | "name_reveal"
+  | "name_move_down"
+  | "cake_reveal"
+  | "crackers_burst"
+  | "completed";
+
+const TEASER_LINES = [
+  "Wait wait... hold on! 😂",
+  "You can't leave without seeing this! ❤️",
+  "Our little prince has a birthday cake waiting just for you! 🎂👑"
+];
+
+const HB_FULL_TEXT = "Happy Birthday❤️";
 
 export default function BirthdayPage() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -20,14 +41,24 @@ export default function BirthdayPage() {
   const [isVideoFinished, setIsVideoFinished] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [isBgmMuted, setIsBgmMuted] = useState(false);
+  const [activeSection, setActiveSection] = useState<1 | 2 | 3 | 4>(1);
+  const [page2Phase, setPage2Phase] = useState<Page2Phase>("idle");
+  const [teaserCharCount, setTeaserCharCount] = useState(0);
+  const [hbCharCount, setHbCharCount] = useState(0);
+  const hasPage2IntroTriggeredRef = useRef(false);
 
   const { isPaused } = useFullscreenExperience();
 
-  const shouldLockScroll = isPaused || !isVideoFinished;
+  const isPage2IntroActive =
+    page2Phase !== "idle" && page2Phase !== "completed";
+  const shouldOverflowLock = isPaused || !isVideoFinished;
+  const shouldBlockScrollInput = shouldOverflowLock || isPage2IntroActive;
 
-  // Strict scroll lock while fullscreen is paused or landing video is still playing
+  // Strict scroll lock while fullscreen is paused, landing video plays, or Page 2 intro runs
+  // Note: overflow:hidden is only applied before video finishes or when paused, so scrollY
+  // is never reset to 0 while Page 2 intro is active.
   useEffect(() => {
-    if (shouldLockScroll) {
+    if (shouldOverflowLock) {
       document.body.classList.add("scroll-locked");
       document.documentElement.classList.add("scroll-locked");
     } else {
@@ -36,13 +67,13 @@ export default function BirthdayPage() {
     }
 
     const preventScroll = (e: Event) => {
-      if (shouldLockScroll) {
+      if (shouldBlockScrollInput) {
         e.preventDefault();
       }
     };
 
     const preventScrollKeys = (e: KeyboardEvent) => {
-      if (!shouldLockScroll) return;
+      if (!shouldBlockScrollInput) return;
       const scrollKeys = [
         "ArrowUp",
         "ArrowDown",
@@ -57,7 +88,7 @@ export default function BirthdayPage() {
       }
     };
 
-    if (shouldLockScroll) {
+    if (shouldBlockScrollInput) {
       window.addEventListener("wheel", preventScroll, { passive: false });
       window.addEventListener("touchmove", preventScroll, { passive: false });
       window.addEventListener("keydown", preventScrollKeys);
@@ -70,7 +101,7 @@ export default function BirthdayPage() {
       window.removeEventListener("touchmove", preventScroll);
       window.removeEventListener("keydown", preventScrollKeys);
     };
-  }, [shouldLockScroll]);
+  }, [shouldOverflowLock, shouldBlockScrollInput]);
 
   // Synchronize landing video playback with fullscreen state
   useEffect(() => {
@@ -206,6 +237,156 @@ export default function BirthdayPage() {
   );
   const section4Opacity = useTransform(scrollYProgress, [0.78, 0.96], [0, 1]);
 
+  const section1Pointer = useTransform(scrollYProgress, (v) =>
+    v < 0.22 ? "auto" : "none"
+  );
+  const section2Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.22 && v < 0.52 ? "auto" : "none"
+  );
+  const section3Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.52 && v < 0.82 ? "auto" : "none"
+  );
+  const section4Pointer = useTransform(scrollYProgress, (v) =>
+    v >= 0.82 ? "auto" : "none"
+  );
+
+  useMotionValueEvent(scrollYProgress, "change", (v) => {
+    const next: 1 | 2 | 3 | 4 =
+      v < 0.22 ? 1 : v < 0.52 ? 2 : v < 0.82 ? 3 : 4;
+    setActiveSection((prev) => (prev === next ? prev : next));
+  });
+
+  // Trigger one-time Page 2 intro choreography when entering Section 2
+  useEffect(() => {
+    if (
+      !isVideoFinished ||
+      isPaused ||
+      activeSection !== 2 ||
+      hasPage2IntroTriggeredRef.current
+    ) {
+      return;
+    }
+
+    hasPage2IntroTriggeredRef.current = true;
+    // Snap cleanly to Section 2 so Page 1 is fully faded out during the locked intro
+    if (typeof window !== "undefined") {
+      window.scrollTo({
+        top: window.innerHeight,
+        behavior: "instant" as ScrollBehavior,
+      });
+    }
+    queueMicrotask(() => {
+      setTeaserCharCount(0);
+      setHbCharCount(0);
+      setPage2Phase("teaser_typing");
+    });
+  }, [isVideoFinished, isPaused, activeSection]);
+
+  // Drive Page 2 one-time typing & reveal choreography
+  useEffect(() => {
+    if (isPaused || page2Phase === "idle" || page2Phase === "completed") {
+      return;
+    }
+
+    if (page2Phase === "teaser_typing") {
+      const fullTeaser = TEASER_LINES.join("\n");
+      const totalChars = fullTeaser.length;
+      if (teaserCharCount < totalChars) {
+        const currentChar = fullTeaser[teaserCharCount];
+        const delay = currentChar === "\n" ? 5 : 0;
+        const t = setTimeout(() => {
+          setTeaserCharCount((c) => c + 1);
+        }, delay);
+        return () => clearTimeout(t);
+      }
+      const holdTimer = setTimeout(() => {
+        setPage2Phase("teaser_clear");
+      }, 700);
+      return () => clearTimeout(holdTimer);
+    }
+
+    if (page2Phase === "teaser_clear") {
+      const t = setTimeout(() => {
+        setPage2Phase("hb_typing");
+      }, 10);
+      return () => clearTimeout(t);
+    }
+
+    if (page2Phase === "hb_typing") {
+      if (hbCharCount < HB_FULL_TEXT.length) {
+        const t = setTimeout(() => {
+          setHbCharCount((c) => c + 1);
+        }, 0);
+        return () => clearTimeout(t);
+      }
+      const holdTimer = setTimeout(() => {
+        setPage2Phase("hb_move_up");
+      }, 30);
+      return () => clearTimeout(holdTimer);
+    }
+
+    if (page2Phase === "hb_move_up") {
+      const t = setTimeout(() => {
+        setPage2Phase("name_reveal");
+      }, 30);
+      return () => clearTimeout(t);
+    }
+
+    if (page2Phase === "name_reveal") {
+      const t = setTimeout(() => {
+        setPage2Phase("name_move_down");
+      }, 30);
+      return () => clearTimeout(t);
+    }
+
+    if (page2Phase === "name_move_down") {
+      const t = setTimeout(() => {
+        setPage2Phase("cake_reveal");
+      }, 30);
+      return () => clearTimeout(t);
+    }
+
+    if (page2Phase === "cake_reveal") {
+      const t = setTimeout(() => {
+        setPage2Phase("crackers_burst");
+      }, 30);
+      return () => clearTimeout(t);
+    }
+
+    if (page2Phase === "crackers_burst") {
+      const colors = ["#FFD700", "#542879", "#E9D9FF", "#FFF8E7", "#FF4D8D"];
+      confetti({
+        particleCount: 45,
+        angle: 60,
+        spread: 58,
+        origin: { x: 0.04, y: 0.62 },
+        colors,
+      });
+      confetti({
+        particleCount: 45,
+        angle: 120,
+        spread: 58,
+        origin: { x: 0.96, y: 0.62 },
+        colors,
+      });
+      const t = setTimeout(() => {
+        setPage2Phase("completed");
+      }, 1450);
+      return () => clearTimeout(t);
+    }
+  }, [page2Phase, teaserCharCount, hbCharCount, isPaused]);
+
+  const handleScrollToNextSection = () => {
+    if (isPaused || !isVideoFinished || isPage2IntroActive || typeof window === "undefined") {
+      return;
+    }
+    const targetTop = activeSection * window.innerHeight;
+    window.scrollTo({
+      top: targetTop,
+      behavior: "smooth",
+    });
+  };
+
   return (
     <>
       <main
@@ -220,7 +401,12 @@ export default function BirthdayPage() {
       {/* PAGE 1: Birthday Landing Video */}
       <motion.section
         style={{
-          opacity: isVideoFinished ? section1Opacity : 1,
+          opacity: isPage2IntroActive ? 0 : isVideoFinished ? section1Opacity : 1,
+          pointerEvents: isPage2IntroActive
+            ? "none"
+            : isVideoFinished
+            ? section1Pointer
+            : "auto",
         }}
         className={`birthday-video-section ${
           isVideoFinished ? "section-one-sticky" : "section-one-relative"
@@ -301,43 +487,134 @@ export default function BirthdayPage() {
         <motion.section
           ref={celebrationRef}
           style={{
-            opacity: section2Opacity,
+            opacity: isPage2IntroActive ? 1 : section2Opacity,
+            pointerEvents: isPage2IntroActive ? "auto" : section2Pointer,
           }}
           className="birthday-celebration-section birthday-section-sticky-2"
         >
           <FloatingParticles count={28} isPaused={isPaused} />
-          <BirthdayFireworks isPaused={isPaused} active={isVideoFinished} />
+          <BirthdayFireworks
+            isPaused={isPaused}
+            active={
+              isVideoFinished &&
+              (page2Phase === "crackers_burst" || page2Phase === "completed")
+            }
+          />
+
+          {/* One-time Teaser Typing Overlay (scroll locked) */}
+          <AnimatePresence>
+            {(page2Phase === "teaser_typing" ||
+              page2Phase === "teaser_clear") && (
+              <motion.div
+                key="page2-teaser"
+                initial={{ opacity: 0 }}
+                animate={{
+                  opacity: page2Phase === "teaser_clear" ? 0 : 1,
+                }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.45, ease: "easeOut" }}
+                className="page2-teaser-overlay"
+                aria-live="polite"
+              >
+                <div className="page2-teaser-box">
+                  {TEASER_LINES.join("\n")
+                    .slice(0, teaserCharCount)
+                    .split("\n")
+                    .map((line, idx, arr) => (
+                      <p key={idx} className="page2-teaser-line">
+                        {line}
+                        {idx === arr.length - 1 &&
+                          page2Phase === "teaser_typing" && (
+                            <span className="page2-typing-cursor">|</span>
+                          )}
+                      </p>
+                    ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div className="birthday-celebration-content">
-            {/* 1. Heading - Top */}
+            {/* 1. Heading - Types at center, then glides up to top */}
             <motion.header
-              initial={{ opacity: 0, y: -18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.85, ease: "easeOut" }}
+              initial={{ opacity: 0, y: "22vh" }}
+              animate={
+                page2Phase === "hb_typing"
+                  ? { opacity: 1, y: "22vh" }
+                  : page2Phase === "hb_move_up" ||
+                    page2Phase === "name_reveal" ||
+                    page2Phase === "name_move_down" ||
+                    page2Phase === "cake_reveal" ||
+                    page2Phase === "completed"
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 0, y: "22vh" }
+              }
+              transition={{ duration: 1.05, ease: "easeInOut" }}
               className="birthday-celebration-header"
             >
-              <div className="birthday-ornament-row" aria-hidden="true">
+              <motion.div
+                animate={{
+                  opacity:
+                    page2Phase === "hb_move_up" ||
+                    page2Phase === "name_reveal" ||
+                    page2Phase === "name_move_down" ||
+                    page2Phase === "cake_reveal" ||
+                    page2Phase === "crackers_burst" ||
+                    page2Phase === "completed"
+                      ? 1
+                      : 0,
+                }}
+                transition={{ duration: 0.6 }}
+                className="birthday-ornament-row"
+                aria-hidden="true"
+              >
                 <span className="birthday-ornament-line-l" />
                 <span className="birthday-ornament-star">✦</span>
                 <span className="birthday-ornament-line-r" />
-              </div>
+              </motion.div>
 
-              <h2 className="birthday-celebration-title">HAPPY BIRTHDAY</h2>
+              <h2 className="birthday-celebration-title">
+                {page2Phase === "hb_typing"
+                  ? HB_FULL_TEXT.slice(0, hbCharCount)
+                  : HB_FULL_TEXT}
+                {page2Phase === "hb_typing" && (
+                  <span className="page2-typing-cursor">|</span>
+                )}
+              </h2>
 
-              <div className="birthday-ornament-row" aria-hidden="true">
+              <motion.div
+                animate={{
+                  opacity:
+                    page2Phase === "hb_move_up" ||
+                    page2Phase === "name_reveal" ||
+                    page2Phase === "name_move_down" ||
+                    page2Phase === "cake_reveal" ||
+                    page2Phase === "crackers_burst" ||
+                    page2Phase === "completed"
+                      ? 1
+                      : 0,
+                }}
+                transition={{ duration: 0.6 }}
+                className="birthday-ornament-row"
+                aria-hidden="true"
+              >
                 <span className="birthday-ornament-line-l" />
                 <span className="birthday-ornament-flourish">❦</span>
                 <span className="birthday-ornament-line-r" />
-              </div>
+              </motion.div>
             </motion.header>
 
-            {/* 2. Cake Image - Centre */}
+            {/* 2. Cake Image - Reveals 0 -> 100% at center after name moves down */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.92 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.95, delay: 0.15, ease: "easeOut" }}
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={
+                page2Phase === "cake_reveal" ||
+                page2Phase === "crackers_burst" ||
+                page2Phase === "completed"
+                  ? { opacity: 1, scale: 1 }
+                  : { opacity: 0, scale: 0.94 }
+              }
+              transition={{ duration: 1.15, ease: "easeOut" }}
               className="birthday-cake-wrapper"
             >
               <div className="birthday-cake-glow" aria-hidden="true" />
@@ -349,12 +626,23 @@ export default function BirthdayPage() {
               />
             </motion.div>
 
-            {/* 3. Baby Name Image - Bottom */}
+            {/* 3. Baby Name Image - Reveals 0 -> 100% at center, then glides down */}
             <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.9, delay: 0.25, ease: "easeOut" }}
+              initial={{ opacity: 0, y: "-20vh" }}
+              animate={
+                page2Phase === "name_reveal"
+                  ? { opacity: 1, y: "-20vh" }
+                  : page2Phase === "name_move_down" ||
+                    page2Phase === "cake_reveal" ||
+                    page2Phase === "crackers_burst" ||
+                    page2Phase === "completed"
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 0, y: "-20vh" }
+              }
+              transition={{
+                opacity: { duration: 1.05, ease: "easeOut" },
+                y: { duration: 1.05, ease: "easeInOut" },
+              }}
               className="birthday-name-wrapper"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -371,7 +659,10 @@ export default function BirthdayPage() {
       {/* PAGE 3: Birthday Event & Venue Details */}
       {isVideoFinished && (
         <motion.div
-          style={{ opacity: section3Opacity }}
+          style={{
+            opacity: isPage2IntroActive ? 0 : section3Opacity,
+            pointerEvents: isPage2IntroActive ? "none" : section3Pointer,
+          }}
           className="birthday-section-sticky-3"
         >
           <VenueDetailsSection />
@@ -381,7 +672,10 @@ export default function BirthdayPage() {
       {/* PAGE 4: Sister and Brother Photo Section */}
       {isVideoFinished && (
         <motion.div
-          style={{ opacity: section4Opacity }}
+          style={{
+            opacity: isPage2IntroActive ? 0 : section4Opacity,
+            pointerEvents: isPage2IntroActive ? "none" : section4Pointer,
+          }}
           className="birthday-section-final-4"
         >
           <SisterBrotherSection />
@@ -391,6 +685,33 @@ export default function BirthdayPage() {
 
       {/* Fixed Top Countdown Timer (outside filtered main so position:fixed sticks to viewport) */}
       <BirthdayCountdown visible={isVideoFinished && !isPaused} />
+
+      {/* Small Animated Scroll-Down Indicator for Sections 2 & 3 */}
+      {isVideoFinished &&
+        !isPaused &&
+        !isPage2IntroActive &&
+        (activeSection === 2 || activeSection === 3) && (
+        <motion.button
+          type="button"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ duration: 0.3 }}
+          onClick={handleScrollToNextSection}
+          aria-label="Scroll down to next section"
+          className="birthday-next-scroll-indicator"
+        >
+          <span className="birthday-next-scroll-text">Scroll Down</span>
+          <span className="birthday-next-scroll-circle" aria-hidden="true">
+            <motion.span
+              animate={{ y: [0, 3, 0] }}
+              transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }}
+            >
+              ↓
+            </motion.span>
+          </span>
+        </motion.button>
+      )}
 
       {/* Floating Menu Button (Home + BGM Mute/Unmute) */}
       <FloatingHomeButton
